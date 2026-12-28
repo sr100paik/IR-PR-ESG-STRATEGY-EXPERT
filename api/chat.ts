@@ -1,6 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { GoogleGenAI } from '@google/genai';
 
+export const config = {
+  maxDuration: 30,
+};
+
 const SYSTEM_INSTRUCTION = `
 당신은 '백승룡(Daniel SR, Paik) 프로'의 AI 상담 어시스턴트입니다.
 
@@ -104,11 +108,12 @@ function sendJson(res: ServerResponse, status: number, payload: Record<string, u
 }
 
 export default async function handler(req: VercelLikeRequest, res: ServerResponse) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    sendJson(res, 405, { error: 'Method Not Allowed' });
-    return;
-  }
+  try {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      sendJson(res, 405, { error: 'Method Not Allowed' });
+      return;
+    }
 
   let body: { history?: unknown; userMessage?: unknown };
   try {
@@ -216,9 +221,17 @@ export default async function handler(req: VercelLikeRequest, res: ServerRespons
   } catch (error) {
     console.error('Vercel /api/chat error:', error);
     writeEvent({ error: getFriendlyGeminiError(error) });
-  } finally {
-    clearInterval(keepAliveTimer);
-    if (!res.writableEnded) {
+    } finally {
+      clearInterval(keepAliveTimer);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  } catch (outerError) {
+    console.error('Vercel /api/chat fatal error:', outerError);
+    if (!res.headersSent) {
+      sendJson(res, 500, { error: getFriendlyGeminiError(outerError) });
+    } else if (!res.writableEnded) {
       res.end();
     }
   }

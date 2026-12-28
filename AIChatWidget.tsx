@@ -47,14 +47,24 @@ const AIChatWidget: React.FC = () => {
       });
 
       if (!response.ok) {
-        let errMessage = '서비스 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주시기 바랍니다.';
+        let errMessage = `서비스 연결이 원활하지 않습니다 (HTTP ${response.status}). 잠시 후 다시 시도해 주시기 바랍니다.`;
         try {
-          const data = await response.json();
-          if (typeof data?.error === 'string' && data.error.trim()) {
-            errMessage = data.error;
+          const rawText = await response.text();
+          if (rawText) {
+            try {
+              const data = JSON.parse(rawText);
+              if (typeof data?.error === 'string' && data.error.trim()) {
+                errMessage = data.error;
+              }
+            } catch {
+              const cleanSnippet = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+              if (cleanSnippet) {
+                errMessage = `서비스 연결이 원활하지 않습니다 (HTTP ${response.status}: ${cleanSnippet}).`;
+              }
+            }
           }
         } catch {
-          // ignore JSON parse error and keep default message
+          // keep status-based message
         }
         throw new Error(errMessage);
       }
