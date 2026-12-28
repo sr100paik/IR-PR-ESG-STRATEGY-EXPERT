@@ -47,18 +47,19 @@ function getFriendlyGeminiError(err: unknown): string {
   const statusCandidate =
     typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
       ? (err as { status: number }).status
-      : 500;
+      : 0;
 
   if (
     !process.env.GEMINI_API_KEY &&
+    !process.env.Gemini_API_key &&
     !process.env.API_KEY &&
     !process.env.VITE_GEMINI_API_KEY &&
     !process.env.VITE_API_KEY
   ) {
     return '서버에 GEMINI_API_KEY 환경변수가 설정되어 있지 않습니다.';
   }
-  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || statusCandidate === 403) {
-    return 'API 키 인증에 실패했습니다. 배포 환경의 GEMINI_API_KEY 설정을 확인해 주세요.';
+  if (raw.includes('API_KEY_INVALID') || raw.includes('API key not valid') || raw.includes('PERMISSION_DENIED') || statusCandidate === 403 || statusCandidate === 401) {
+    return 'API 키 인증에 실패했습니다. Vercel 환경변수 GEMINI_API_KEY 값을 다시 확인해 주세요.';
   }
   if (raw.includes('RESOURCE_EXHAUSTED') || statusCandidate === 429) {
     return '잠시 요청이 집중되었거나 할당량을 초과했습니다. 잠시 후 다시 시도해 주세요.';
@@ -66,7 +67,11 @@ function getFriendlyGeminiError(err: unknown): string {
   if (raw.includes('NOT_FOUND') || statusCandidate === 404) {
     return 'AI 모델 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.';
   }
-  return 'AI 서비스 응답 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+  const safeReason = raw.replace(/AIza[0-9A-Za-z\-_]+/g, '[REDACTED]').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const statusTag = statusCandidate ? `HTTP ${statusCandidate}` : 'ERROR';
+  return safeReason
+    ? `AI 서비스 응답 중 오류가 발생했습니다 (${statusTag}: ${safeReason}).`
+    : 'AI 서비스 응답 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 }
 
 function buildConversationInput(history: ChatHistoryItem[], userMessage: string): string {
@@ -133,11 +138,12 @@ export default async function handler(req: VercelLikeRequest, res: ServerRespons
     return;
   }
 
-  const apiKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
-    process.env.VITE_API_KEY;
+    const apiKey =
+      process.env.GEMINI_API_KEY ||
+      process.env.Gemini_API_key ||
+      process.env.API_KEY ||
+      process.env.VITE_GEMINI_API_KEY ||
+      process.env.VITE_API_KEY;
   if (!apiKey) {
     sendJson(res, 500, {
       error: '서버에 GEMINI_API_KEY 환경변수가 설정되어 있지 않습니다.',
