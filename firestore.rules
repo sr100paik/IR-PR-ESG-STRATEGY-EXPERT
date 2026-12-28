@@ -1,52 +1,147 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default deny
+    // Global default deny
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'sr100.paik@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 150 &&
+        email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidGlobalStats(data) {
+      return data.keys().hasAll(['total']) &&
+        data.keys().hasOnly(['total']) &&
+        data.total is number &&
+        data.total >= 1;
+    }
+
+    function isValidDailyStats(data) {
+      return data.keys().hasAll(['count']) &&
+        data.keys().hasOnly(['count']) &&
+        data.count is number &&
+        data.count >= 1;
+    }
+
+    function isValidConsultingAreas(areas) {
+      return areas is list &&
+        areas.size() <= 10 &&
+        (areas.size() == 0 || (areas[0] is string && areas[0].size() <= 80));
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll([
+          'name',
+          'company',
+          'phone',
+          'email',
+          'consultingAreas',
+          'message',
+          'status',
+          'emailDeliveryStatus',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name',
+          'company',
+          'phone',
+          'email',
+          'consultingAreas',
+          'message',
+          'status',
+          'emailDeliveryStatus',
+          'emailError',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.company is string && data.company.size() >= 1 && data.company.size() <= 150 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40 &&
+        isValidEmail(data.email) &&
+        isValidConsultingAreas(data.consultingAreas) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 4000 &&
+        data.status in ['new', 'read', 'replied'] &&
+        data.emailDeliveryStatus in ['sent', 'failed', 'pending'] &&
+        (!('emailError' in data) || (data.emailError is string && data.emailError.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // Global site stats
     match /siteStats/visitors {
       allow get: if true;
-      
-      // Allow atomic increments
-      allow update: if (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total']) &&
-        request.resource.data.total is number &&
-        request.resource.data.total == resource.data.total + 1
-      );
-      
-      // Initial creation (if needed)
-      allow create: if (
-        request.resource.data.keys().hasAll(['total']) &&
-        request.resource.data.keys().size() == 1 &&
-        request.resource.data.total is number &&
-        request.resource.data.total >= 1
-      );
+
+      allow create: if isValidGlobalStats(incoming());
+
+      allow update: if isValidGlobalStats(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['total']) &&
+        incoming().total == existing().total + 1;
     }
 
     // Daily stats subcollection
     match /siteStats/visitors/dailyStats/{date} {
-      allow get: if true;
-      
       function isValidDate(d) {
         return d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
       }
 
-      allow create: if (
-        isValidDate(date) &&
-        request.resource.data.keys().hasAll(['count']) &&
-        request.resource.data.keys().size() == 1 &&
-        request.resource.data.count == 1
-      );
+      allow get: if isValidDate(date);
 
-      allow update: if (
-        isValidDate(date) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count']) &&
-        request.resource.data.count is number &&
-        request.resource.data.count == resource.data.count + 1
-      );
+      allow create: if isValidDate(date) &&
+        isValidDailyStats(incoming()) &&
+        incoming().count == 1;
+
+      allow update: if isValidDate(date) &&
+        isValidDailyStats(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['count']) &&
+        incoming().count == existing().count + 1;
+    }
+
+    // Contact form inquiries (public write-only create; strict admin-only read/update/delete)
+    match /contactInquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(inquiryId) &&
+        isValidContactInquiry(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidContactInquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(inquiryId) && isAdmin();
     }
   }
 }

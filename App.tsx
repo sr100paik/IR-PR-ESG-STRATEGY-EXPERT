@@ -11,6 +11,7 @@ const TrackRecord = lazy(() => import('./pages/TrackRecord'));
 const Services = lazy(() => import('./pages/Services'));
 const About = lazy(() => import('./pages/About'));
 const Contact = lazy(() => import('./pages/Contact'));
+const AdminInquiries = lazy(() => import('./pages/AdminInquiries'));
 
 const Navigation = () => {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -239,6 +240,7 @@ const Footer = () => {
             <Link to="/services" className="hover:text-slate-300 transition-colors">Services</Link>
             <Link to="/about" className="hover:text-slate-300 transition-colors">About</Link>
             <Link to="/contact" className="hover:text-slate-300 transition-colors">Contact</Link>
+            <Link to="/admin" className="text-slate-600 hover:text-slate-300 transition-colors">문의함</Link>
           </div>
         </div>
       </div>
@@ -267,6 +269,7 @@ const App: React.FC = () => {
               <Route path="/services" element={<Services />} />
               <Route path="/about" element={<About />} />
               <Route path="/contact" element={<Contact />} />
+              <Route path="/admin" element={<AdminInquiries />} />
             </Routes>
           </Suspense>
         </main>
