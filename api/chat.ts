@@ -45,7 +45,12 @@ function getFriendlyGeminiError(err: unknown): string {
       ? (err as { status: number }).status
       : 500;
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (
+    !process.env.GEMINI_API_KEY &&
+    !process.env.API_KEY &&
+    !process.env.VITE_GEMINI_API_KEY &&
+    !process.env.VITE_API_KEY
+  ) {
     return '서버에 GEMINI_API_KEY 환경변수가 설정되어 있지 않습니다.';
   }
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || statusCandidate === 403) {
@@ -123,7 +128,11 @@ export default async function handler(req: VercelLikeRequest, res: ServerRespons
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    process.env.VITE_API_KEY;
   if (!apiKey) {
     sendJson(res, 500, {
       error: '서버에 GEMINI_API_KEY 환경변수가 설정되어 있지 않습니다.',
